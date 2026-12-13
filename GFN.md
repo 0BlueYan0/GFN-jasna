@@ -29,10 +29,11 @@ GeForce NOW 的雲端電腦不讓程式啟動 `nvidia-smi.exe`（會回「Access
 
 在 GeForce NOW（RTX 5080，驅動 621.47）用 CMD 試過 1.0.0 的 `gfn\nvidia-smi.cmd`，印得出驅動版本與顯示卡（2026-12-13 的兩張截圖），補丁附的 `python.exe` 也能用程式啟動 `.cmd`。
 
+1.1.0 在同一台 GeForce NOW 上（2026-12-13）直接開 `jasna.exe`，系統檢查的驅動、GPU、CUDA 三項通過，其他項目（包含 ffprobe）也沒有失敗。
+
 下面幾項要實測才知道：
 
-- 1.1.0 放在 `jasna.exe` 旁邊之後，系統檢查的驅動、GPU、CUDA 三項會不會通過。
-- GeForce NOW 准不准 `jasna.exe` 啟動 `tools\ffprobe.exe`。
+- 授權選「Rented or shared PC (works online)」能不能啟用，LTX 能不能處理影片。
 - 每次串流換機器之後，TensorRT 引擎要不要重新準備（引擎放在 `model_weights`，裝在 I 槽就會留著）。
 - 補丁每次回答要先開 cmd 再開 Python，開發機量到約 0.1 到 0.3 秒。I 槽讀得慢的話可能超過狀態列給的 0.5 秒，GPU 用量會顯示空白，不影響處理影片。
 
