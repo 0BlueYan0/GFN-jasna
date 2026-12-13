@@ -81,3 +81,6 @@ assets/benchmark/
 
 # release-built native LTX block (jasna.ltx.native.prebuild)
 jasna/ltx/native/prebuilt/
+
+# GFN patch: downloaded Python and the built zip
+gfn/.cache/

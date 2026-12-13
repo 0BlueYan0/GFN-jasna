@@ -2,6 +2,8 @@
 >
 > **支持者模型的正版许可证码只能通过 [Ko-fi](https://ko-fi.com/kruk2)、[Unifans](https://app.unifans.io/c/kruk2) 或 [闲鱼](README.zh.md#在闲鱼购买) 获取。**
 
+> **GeForce NOW：** 這個 fork 提供讓官方 Jasna 在 GeForce NOW 上跑的補丁，說明在 [GFN.md](GFN.md)。
+
 [**English**](README.md) | [日本語](README.ja.md) | [中文](README.zh.md)
 
 # <img width="32" src="https://github.com/Kruk2/jasna/blob/main/assets/jasna-logo.png?raw=true" /> Jasna 
