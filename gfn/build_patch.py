@@ -2,8 +2,9 @@
 
     py gfn/build_patch.py
 
-The zip holds jasna-gfn.cmd at its root and gfn/ with nvidia-smi.cmd, nvidia_cards.py and python.org's embeddable Python, which
-runs nvidia_cards.py. The official jasna.exe and its models are not touched. Standard library only.
+The zip holds nvidia-smi.cmd at its root, next to jasna.exe once unpacked, and gfn/ with nvidia_cards.py and python.org's embeddable
+Python, which runs nvidia_cards.py. The root, not a folder put on PATH by a launcher: jasna.exe replaces PATH with its own folders when
+it starts. The official jasna.exe and its models are not touched. Standard library only.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-PATCH_VERSION = "1.0.0"
+PATCH_VERSION = "1.1.0"
 PYTHON_VERSION = "3.13.17"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
 # From python.org's SPDX file for this download (python-3.13.17-embed-amd64.zip.spdx.json).
@@ -77,8 +78,7 @@ def assemble(python: Path) -> Path:
         shutil.rmtree(stage)
     gfn = stage / "gfn"
     (gfn / "python").mkdir(parents=True)
-    shutil.copy2(HERE / "jasna-gfn.cmd", stage / "jasna-gfn.cmd")
-    shutil.copy2(HERE / "nvidia-smi.cmd", gfn / "nvidia-smi.cmd")
+    shutil.copy2(HERE / "nvidia-smi.cmd", stage / "nvidia-smi.cmd")
     shutil.copy2(HERE / "nvidia_cards.py", gfn / "nvidia_cards.py")
     with zipfile.ZipFile(python) as z:
         z.extractall(gfn / "python")
@@ -94,7 +94,7 @@ def check(stage: Path) -> None:
         return
     for query in (["--query-gpu=uuid,name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
                   ["--query-gpu=driver_version", "--format=csv,noheader"]):
-        result = subprocess.run([str(stage / "gfn" / "nvidia-smi.cmd"), *query], capture_output=True, text=True, timeout=60)
+        result = subprocess.run([str(stage / "nvidia-smi.cmd"), *query], capture_output=True, text=True, timeout=60)
         if result.returncode != 0 or not result.stdout.strip():
             sys.exit(f"nvidia-smi.cmd {' '.join(query)} ended with {result.returncode} and printed {result.stdout!r} {result.stderr!r}. "
                      "On a PC without an NVIDIA card this is expected; build there instead.")

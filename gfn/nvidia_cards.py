@@ -1,6 +1,6 @@
 """gfn/nvidia_cards.py - stands in for nvidia-smi on GeForce NOW, where starting nvidia-smi.exe answers "Access is denied".
 
-gfn/nvidia-smi.cmd runs this file with the patch's own Python. It reads the cards from the driver's nvml.dll, which GeForce NOW lets a
+nvidia-smi.cmd, next to jasna.exe, runs this file with the patch's own Python. It reads the cards from the driver's nvml.dll, which GeForce NOW lets a
 process load, and prints them as `nvidia-smi --query-gpu=<fields> --format=csv[,noheader][,nounits] [-i N]` does. Jasna asks two
 queries: uuid,name,utilization.gpu,memory.used,memory.total (csv,noheader,nounits) and driver_version (csv,noheader).
 

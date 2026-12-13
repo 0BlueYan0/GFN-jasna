@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -104,7 +105,7 @@ def run(cmd, timeout=60, env=None):
 @pytest.mark.skipif(real_nvidia_smi() is None, reason="needs nvidia-smi.exe to compare with")
 @pytest.mark.parametrize("query", [USAGE_QUERY, DRIVER_QUERY], ids=["usage", "driver"])
 def test_staged_cmd_matches_nvidia_smi(query):
-    ours = run([str(STAGE / "gfn" / "nvidia-smi.cmd"), *query])
+    ours = run([str(STAGE / "nvidia-smi.cmd"), *query])
     real = run([real_nvidia_smi(), *query])
     assert ours.returncode == 0 == real.returncode
     ours_rows = [line.split(", ") for line in ours.stdout.strip().splitlines()]
@@ -119,15 +120,24 @@ def test_staged_cmd_matches_nvidia_smi(query):
             assert mine == theirs
 
 
+def path_set_by_jasna_exe(install: Path) -> str:
+    """The PATH the official jasna.exe 0.13.0 runs with, read from the running GUI process on 2026-12-13: its own folders first, then
+    "." and C:\\bin, and nothing of the PATH it was started with. Its licence code sets it and is not in this repo."""
+    folders = [install, *(install / name for name in ("av.libs", "torch/lib", "tensorrt_libs", "tools", "vlc"))]
+    return os.pathsep.join([*map(str, folders), ".", r"C:\bin"])
+
+
 @windows_stage
-def test_jasna_finds_and_reads_the_patch(monkeypatch):
-    """Jasna's own lookup and reader, with gfn first on PATH as jasna-gfn.cmd sets it."""
+def test_jasna_finds_and_reads_the_patch(monkeypatch, tmp_path):
+    """Jasna's own lookup and reader, with the PATH jasna.exe gives itself and the patch unpacked next to jasna.exe. The read also
+    fails when nvidia-smi.cmd ends with "exit /b" on a PC whose cmd AutoRun needs System32 (this dev PC's "chcp 65001")."""
     monkeypatch.syspath_prepend(str(REPO))
-    monkeypatch.setenv("PATH", str(STAGE / "gfn") + os.pathsep + os.environ["PATH"])
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", path_set_by_jasna_exe(STAGE))
     from jasna import nvidia_gpus, os_utils
 
     found = os_utils.find_executable("nvidia-smi")
-    assert Path(found).resolve() == (STAGE / "gfn" / "nvidia-smi.cmd").resolve()
+    assert Path(found).resolve() == (STAGE / "nvidia-smi.cmd").resolve()
     started = time.perf_counter()
     # The GUI's usage poll gives nvidia-smi 0.5 seconds (jasna/gui/system_stats.py).
     gpus = nvidia_gpus.read_nvidia_gpus(timeout=0.5)
@@ -136,38 +146,31 @@ def test_jasna_finds_and_reads_the_patch(monkeypatch):
     assert all(gpu.uuid.startswith("GPU-") and gpu.vram_gb > 0 for gpu in gpus)
 
 
-def install_with_where(folder: Path) -> Path:
-    """The staged patch in `folder`, with where.exe as jasna.exe: it prints what PATH finds for each name it is given."""
-    shutil.copytree(STAGE, folder, dirs_exist_ok=True)
-    shutil.copy2(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "where.exe", folder / "jasna.exe")
-    return folder / "jasna-gfn.cmd"
-
-
-# A folder unpacked twice by a browser gets " (1)"; cmd used to stop with ") was unexpected" (exit 255) on it.
 @windows_stage
+def test_without_the_patch_jasna_falls_back_to_system32(monkeypatch, tmp_path):
+    """The 1.0.0 failure: with the patch only in gfn\\, jasna.exe's PATH has no nvidia-smi and Jasna runs System32's, which GeForce NOW
+    refuses."""
+    monkeypatch.syspath_prepend(str(REPO))
+    monkeypatch.chdir(tmp_path)
+    install = tmp_path / "install"
+    shutil.copytree(STAGE / "gfn", install / "gfn")
+    shutil.copy2(STAGE / "nvidia-smi.cmd", install / "gfn" / "nvidia-smi.cmd")
+    monkeypatch.setenv("PATH", path_set_by_jasna_exe(install))
+    from jasna import os_utils
+
+    found = os_utils.find_executable("nvidia-smi")
+    assert found is None or Path(found).name.lower() == "nvidia-smi.exe"
+
+
+# A folder unpacked twice by a browser gets " (1)".
+@windows_stage
+@pytest.mark.skipif(real_nvidia_smi() is None, reason="needs an NVIDIA card")
 @pytest.mark.parametrize("folder", ["plain", "with space", "Jasna (1)"])
-def test_launcher_puts_the_patch_first_on_path(tmp_path, folder):
-    launcher = install_with_where(tmp_path / folder)
-    result = run([str(launcher), "nvidia-smi"])
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert Path(result.stdout.splitlines()[0]).resolve() == (tmp_path / folder / "gfn" / "nvidia-smi.cmd").resolve()
-
-
-@windows_stage
-def test_launcher_passes_arguments_with_parentheses(tmp_path):
-    """A copy of cmd.exe stands in for jasna.exe and echoes the arguments it was given."""
-    folder = tmp_path / "Jasna (1)"
-    shutil.copytree(STAGE, folder)
-    shutil.copy2(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "cmd.exe", folder / "jasna.exe")
-    result = run([str(folder / "jasna-gfn.cmd"), "/d", "/c", "echo", "ARGS", r"C:\Videos (1)\a b.mp4", r"C:\Videos(1)\a.mp4"])
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.strip() == r'ARGS "C:\Videos (1)\a b.mp4" C:\Videos(1)\a.mp4'
-
-
-@windows_stage
-@pytest.mark.parametrize("folder", ["plain", "Jasna (1)"])
-def test_launcher_stops_without_jasna_exe(tmp_path, folder):
+def test_cmd_runs_from_any_install_folder(tmp_path, folder):
     shutil.copytree(STAGE, tmp_path / folder)
-    result = subprocess.run([str(tmp_path / folder / "jasna-gfn.cmd"), "x"], input="\n", capture_output=True, text=True, timeout=60)
-    assert result.returncode == 1
-    assert "jasna.exe is not in" in result.stdout
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    result = subprocess.run([str(tmp_path / folder / "nvidia-smi.cmd"), *DRIVER_QUERY], capture_output=True, text=True, timeout=60,
+                            cwd=elsewhere)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert re.fullmatch(r"\d+\.\d+", result.stdout.strip().splitlines()[0])
